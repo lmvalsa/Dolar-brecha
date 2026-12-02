@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brecha Oficial vs CCL</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e4e4df;
+    --oficial: #2f6fdb; --ccl: #d9822b; --brecha: #1f9d6b; --hi: #c2410c; --hi-bg: #fff1e6;
+    --lo-bg: #eef4ff; --lo: #1d4ed8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141413; --card: #1e1e1c; --text: #ececea; --muted: #9a9a94; --line: #2e2e2b;
+      --oficial: #6d9eff; --ccl: #f0a35a; --brecha: #45c48f; --hi: #fdba74; --hi-bg: #3a2414;
+      --lo-bg: #172340; --lo: #93b4ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .kpi .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .kpi .value { font-size: 24px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .kpi .delta { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .signal { margin: 16px 0; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); }
+  .signal.hi { background: var(--hi-bg); color: var(--hi); border-color: transparent; }
+  .signal.lo { background: var(--lo-bg); color: var(--lo); border-color: transparent; }
+  .signal b { font-weight: 650; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 22px 0 10px; }
+  .bar span { color: var(--muted); font-size: 13px; margin-right: 6px; }
+  button { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; cursor: pointer;
+           border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px;
+           font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+  .stats b { color: var(--text); font-variant-numeric: tabular-nums; display: block; font-size: 16px; }
+  .chart { position: relative; height: 260px; margin-bottom: 14px; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+  th, td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.top { color: var(--hi); font-weight: 600; }
+  footer { margin-top: 24px; font-size: 12px; color: var(--muted); }
+  a { color: var(--oficial); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Brecha dólar oficial vs CCL</h1>
+  <div class="sub" id="sub">Cargando…</div>
+
+  <div class="kpis">
+    <div class="card kpi"><div class="label">Oficial BCRA</div><div class="value" id="k-of">–</div><div class="delta" id="d-of"></div></div>
+    <div class="card kpi"><div class="label">CCL (venta)</div><div class="value" id="k-ccl">–</div><div class="delta" id="d-ccl"></div></div>
+    <div class="card kpi"><div class="label">Brecha $</div><div class="value" id="k-ars">–</div><div class="delta" id="d-ars"></div></div>
+    <div class="card kpi"><div class="label">Brecha %</div><div class="value" id="k-pct">–</div><div class="delta" id="d-pct"></div></div>
+  </div>
+
+  <div class="signal" id="signal"></div>
+
+  <div class="bar" id="ranges"><span>Período</span></div>
+
+  <div class="card">
+    <div class="stats" id="stats"></div>
+    <h2>Brecha %</h2>
+    <div class="chart"><canvas id="c-pct"></canvas></div>
+    <h2>Precios</h2>
+    <div class="chart"><canvas id="c-px"></canvas></div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <h2>Diario (últimos 30 días hábiles)</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Fecha</th><th>Oficial</th><th>CCL</th><th>Brecha $</th><th>Brecha %</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table></div>
+  </div>
+
+  <footer>
+    Oficial: BCRA, tipo de cambio de referencia Com. A 3500 (mayorista). CCL: ArgentinaDatos / DolarApi
+    (precio de mercado; ningún organismo oficial lo publica). Brecha = CCL venta − oficial.
+    Se actualiza cada día hábil. <a href="brecha.csv" download>Descargar CSV</a>
+  </footer>
+</main>
+
+<script>
+const RANGES = [["1M", 30], ["3M", 91], ["6M", 182], ["1A", 365], ["Todo", 0]];
+const fmt$ = n => "$" + n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtP = n => n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "%";
+const sign = n => (n > 0 ? "+" : "") ;
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let rows = [], charts = {}, range = 365;
+
+function slice() {
+  if (!range) return rows;
+  const last = new Date(rows[rows.length - 1][0]);
+  const from = new Date(last); from.setDate(from.getDate() - range);
+  const iso = from.toISOString().slice(0, 10);
+  return rows.filter(r => r[0] >= iso);
+}
+
+function percentile(arr, v) {
+  return Math.round(arr.filter(x => x <= v).length / arr.length * 100);
+}
+
+function render() {
+  const data = slice();
+  const pcts = data.map(r => r[4]);
+  const cur = rows[rows.length - 1];
+  const min = Math.min(...pcts), max = Math.max(...pcts);
+  const avg = pcts.reduce((a, b) => a + b, 0) / pcts.length;
+  const p = percentile(pcts, cur[4]);
+  const label = RANGES.find(r => r[1] === range)[0];
+
+  document.getElementById("stats").innerHTML =
+    `<div>Mínimo<b>${fmtP(min)}</b></div><div>Promedio<b>${fmtP(avg)}</b></div>` +
+    `<div>Máximo<b>${fmtP(max)}</b></div><div>Hoy vs período<b>percentil ${p}</b></div>`;
+
+  const sig = document.getElementById("signal");
+  sig.className = "signal" + (p >= 80 ? " hi" : p <= 20 ? " lo" : "");
+  sig.innerHTML = p >= 80
+    ? `<b>Brecha alta.</b> La brecha de hoy (${fmtP(cur[4])}) está en el percentil ${p} del período ${label}: más alta que el ${p}% de los días.`
+    : p <= 20
+    ? `<b>Brecha baja.</b> La brecha de hoy (${fmtP(cur[4])}) está en el percentil ${p} del período ${label}.`
+    : `Brecha en rango normal: percentil ${p} del período ${label} (promedio ${fmtP(avg)}).`;
+
+  document.querySelectorAll("#ranges button").forEach(b => b.classList.toggle("on", +b.dataset.d === range));
+
+  const labels = data.map(r => r[0]);
+  charts.pct.data.labels = labels;
+  charts.pct.data.datasets[0].data = pcts;
+  charts.pct.data.datasets[1].data = data.map(() => avg);
+  charts.pct.update();
+  charts.px.data.labels = labels;
+  charts.px.data.datasets[0].data = data.map(r => r[1]);
+  charts.px.data.datasets[1].data = data.map(r => r[2]);
+  charts.px.update();
+}
+
+function kpis() {
+  const cur = rows[rows.length - 1], prev = rows[rows.length - 2];
+  const set = (id, v, d, f, unit) => {
+    document.getElementById("k-" + id).textContent = f(v);
+    document.getElementById("d-" + id).textContent = prev ? `${sign(d)}${f(d).replace("$-", "-$")} ${unit}` : "";
+  };
+  set("of", cur[1], cur[1] - prev[1], fmt$, "vs día ant.");
+  set("ccl", cur[2], cur[2] - prev[2], fmt$, "vs día ant.");
+  set("ars", cur[3], cur[3] - prev[3], fmt$, "vs día ant.");
+  document.getElementById("k-pct").textContent = fmtP(cur[4]);
+  document.getElementById("d-pct").textContent = `${sign(cur[4] - prev[4])}${(cur[4] - prev[4]).toFixed(2)} pp vs día ant.`;
+
+  const last30 = rows.slice(-30).reverse();
+  const top = Math.max(...last30.map(r => r[4]));
+  document.getElementById("tbody").innerHTML = last30.map(r =>
+    `<tr><td>${r[0].split("-").reverse().join("/")}</td><td>${fmt$(r[1])}</td><td>${fmt$(r[2])}</td>` +
+    `<td>${fmt$(r[3])}</td><td class="${r[4] === top ? "top" : ""}">${fmtP(r[4])}</td></tr>`).join("");
+}
+
+function makeCharts() {
+  Chart.defaults.color = css("--muted");
+  Chart.defaults.borderColor = css("--line");
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  const base = {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { mode: "index", intersect: false },
+    elements: { point: { radius: 0, hoverRadius: 4 }, line: { borderWidth: 2, tension: 0.15 } },
+    scales: { x: { ticks: { maxTicksLimit: 8, maxRotation: 0 }, grid: { display: false } } },
+    plugins: { legend: { labels: { boxWidth: 12 } } },
+  };
+  charts.pct = new Chart(document.getElementById("c-pct"), {
+    type: "line",
+    data: { labels: [], datasets: [
+      { label: "Brecha %", data: [], borderColor: css("--brecha"), backgroundColor: css("--brecha") + "22", fill: true },
+      { label: "Promedio del período", data: [], borderColor: css("--muted"), borderDash: [4, 4], borderWidth: 1, pointHoverRadius: 0 },
+    ]},
+    options: { ...base, scales: { ...base.scales, y: { ticks: { callback: v => v + "%" } } },
+      plugins: { ...base.plugins, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtP(c.parsed.y)}` } } } },
+  });
+  charts.px = new Chart(document.getElementById("c-px"), {
+    type: "line",
+    data: { labels: [], datasets: [
+      { label: "Oficial BCRA", data: [], borderColor: css("--oficial") },
+      { label: "CCL", data: [], borderColor: css("--ccl") },
+    ]},
+    options: { ...base, scales: { ...base.scales, y: { ticks: { callback: v => "$" + v.toLocaleString("es-AR") } } },
+      plugins: { ...base.plugins, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmt$(c.parsed.y)}` } } } },
+  });
+}
+
+fetch("data.json", { cache: "no-store" }).then(r => r.json()).then(j => {
+  rows = j.datos;
+  const cur = rows[rows.length - 1];
+  const upd = new Date(j.actualizado).toLocaleString("es-AR", { dateStyle: "medium", timeStyle: "short" });
+  document.getElementById("sub").textContent =
+    `Último dato: ${cur[0].split("-").reverse().join("/")} · actualizado ${upd} · ${rows.length} días hábiles`;
+  const bar = document.getElementById("ranges");
+  RANGES.forEach(([l, d]) => {
+    const b = document.createElement("button");
+    b.textContent = l; b.dataset.d = d;
+    b.onclick = () => { range = d; render(); };
+    bar.appendChild(b);
+  });
+  makeCharts(); kpis(); render();
+}).catch(e => { document.getElementById("sub").textContent = "No se pudieron cargar los datos: " + e; });
+</script>
+</body>
+</html>
