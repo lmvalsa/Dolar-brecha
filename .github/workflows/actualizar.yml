@@ -2,8 +2,12 @@ name: Actualizar brecha
 
 on:
   schedule:
-    # Lunes a viernes 21:30 UTC = 18:30 hora Argentina (después del cierre del BCRA)
-    - cron: "30 21 * * 1-5"
+      # Lun-vie 22:17 UTC = 19:17 hora Argentina (después del cierre del BCRA).
+    # Minuto "raro" a propósito: GitHub demora o saltea los cron en :00 y :30.
+    - cron: "17 22 * * 1-5"
+    # Repaso a la mañana siguiente (mar-sáb 11:47 UTC = 08:47 AR) por si la corrida
+    # de la noche no salió. El script vuelve a revisar los últimos 10 días.
+    - cron: "47 11 * * 2-6"
   workflow_dispatch: {}   # botón "Run workflow" para correrlo a mano
 
 permissions:
